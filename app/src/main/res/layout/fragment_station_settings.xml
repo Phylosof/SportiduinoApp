@@ -4,6 +4,7 @@
     android:layout_height="wrap_content"
     xmlns:android="http://schemas.android.com/apk/res/android">
     <ScrollView
+        android:id="@+id/scroll_view"
         xmlns:tools="http://schemas.android.com/tools"
         style="@style/ScrollView">
         <LinearLayout
@@ -13,7 +14,14 @@
             android:orientation="vertical"
             tools:context=".FragmentStationSettings">
 
+            <CheckBox
+                android:id="@+id/check_box_without_cards"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/station_without_cards" />
+
             <TextView
+                android:id="@+id/text_view_action"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/write"/>
@@ -387,6 +395,15 @@
                     </LinearLayout>
                 </LinearLayout>
             </RadioGroup>
+
+            <TextView
+                android:id="@+id/text_view_station_result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="64dp"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
 

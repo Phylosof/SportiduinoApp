@@ -147,6 +147,18 @@ public class State {
         }
     }
 
+    public int getStationNumber() {
+        return isEmpty ? 0 : config.stationCode;
+    }
+
+    public Date getClock() {
+        return new Date(timestamp*1000);
+    }
+
+    public Date getWakeupTime() {
+        return new Date(wakeupTimestamp*1000);
+    }
+
     @NonNull
     @Override
     public String toString() {

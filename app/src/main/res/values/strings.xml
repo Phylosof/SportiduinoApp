@@ -108,4 +108,25 @@
     <string name="save_csv_summary">Save data from scanned participant cards</string>
     <string name="csv_directory">Save path</string>
     <string name="csv_directory_summary">Path to the folder containing CSV files</string>
+    <string name="station_link_service">Setting up of Sportiduino stations</string>
+    <string name="station_without_cards">Without cards: bring the phone to the station (firmware v3.12 or greater)</string>
+    <string name="station_command">Station command:</string>
+    <string name="command_state">Read state</string>
+    <string name="command_time">Set time</string>
+    <string name="command_number">Set number</string>
+    <string name="command_sleep">Sleep</string>
+    <string name="command_log">Read log</string>
+    <string name="command_password">Change password</string>
+    <string name="command_auth_password">Set Ntag auth password</string>
+    <string name="command_config">Write config</string>
+    <string name="bring_phone_to_station">Bring the phone to the station…</string>
+    <string name="station_dont_remove_phone">Station found, don\'t remove the phone!</string>
+    <string name="station_log_progress">Reading log: %d. Don\'t remove the phone!</string>
+    <string name="station_link_lost">Link is lost, bring the phone again</string>
+    <string name="station_command_done">Done</string>
+    <string name="station_command_failed">Station rejected the command!</string>
+    <string name="station_wrong_password">Wrong station password! Check it in the settings</string>
+    <string name="station_clock_error">Station clock doesn\'t work!</string>
+    <string name="station_no_log">Station has no log memory</string>
+    <string name="station_clock">Clock:</string>
 </resources>

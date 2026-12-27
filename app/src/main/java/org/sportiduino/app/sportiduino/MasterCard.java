@@ -12,6 +12,7 @@ import org.sportiduino.app.R;
 
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.TimeZone;
 
 public class MasterCard extends Card {
@@ -101,6 +102,21 @@ public class MasterCard extends Card {
         }
     }
 
+    /** Returns data of pages 4-7, a station accepts them directly from a phone */
+    public byte[] toStationCommand() {
+        byte[] command = new byte[StationLink.COMMAND_SIZE];
+        command[1] = (byte) type.value;
+        command[2] = MASTER_CARD_SIGN;
+        command[3] = FW_PROTO_VERSION;
+        System.arraycopy(password, 0, command, 4, 3);
+        if (dataForWriting != null) {
+            for (int i = 0; i < 2 && i < dataForWriting.length; ++i) {
+                System.arraycopy(dataForWriting[i], 0, command, 8 + 4*i, 4);
+            }
+        }
+        return command;
+    }
+
     public static byte[][] packGetState() {
         // In fact, state data is recorded in 5 pages from index 8 (CARD_PAGE_START),
         // but since only the first byte of CARD_PAGE_START is checked to determine
@@ -129,6 +145,24 @@ public class MasterCard extends Card {
             {(byte) month, (byte) year, (byte) day, 0},
             {(byte) hour, (byte) minute, (byte) second, 0}
         };
+    }
+
+    /**
+     * Packs the beginning of one of the next seconds.
+     * The last byte is a time to wait for this moment in units of 5 ms.
+     */
+    public static byte[][] packTimeForStation(long nowMillis) {
+        final int transferMillis = 20;
+        final int minDelayMillis = 60;
+        long time = (nowMillis/1000 + 1)*1000;
+        if (time - nowMillis < minDelayMillis) {
+            time += 1000;
+        }
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(time);
+        byte[][] data = packTime(c);
+        data[1][3] = (byte) ((time - nowMillis - transferMillis)/5);
+        return data;
     }
 
     public static byte[][] packNewPassword(Password password) {
@@ -162,6 +196,16 @@ public class MasterCard extends Card {
         sb.append(" ").append(code);
         if (!name.isEmpty()) {
             sb.append(" (").append(name).append(")");
+        }
+        return sb.toString();
+    }
+
+    public static String logToString(int stationNumber, List<StationLink.LogRecord> log) {
+        StringBuilder sb = new StringBuilder(App.str(R.string.station_no_)).append(stationNumber);
+        sb.append("\n").append(App.str(R.string.record_count)).append(" ").append(log.size());
+        for (StationLink.LogRecord record : log) {
+            sb.append(String.format("\n%1$5s", record.cardNumber));
+            sb.append(" - ").append(Util.dformat.format(new Date(record.timestamp*1000)));
         }
         return sb.toString();
     }

@@ -99,17 +99,32 @@ public abstract class NfcFragment extends Fragment implements IntentReceiver {
     public void onResume() {
         super.onResume();
         setThisAsIntentReceiver();
+        if (isCardReadingEnabled()) {
+            startCardReading();
+        }
+    }
+
+    /** Returns false if the fragment doesn't need to detect cards now */
+    protected boolean isCardReadingEnabled() {
+        return true;
+    }
+
+    protected void startCardReading() {
         if (nfcAdapter != null) {
             nfcAdapter.enableForegroundDispatch(getActivity(), pendingIntent, null, techList);
+        }
+    }
+
+    protected void stopCardReading() {
+        if (nfcAdapter != null) {
+            nfcAdapter.disableForegroundDispatch(getActivity());
         }
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        if (nfcAdapter != null) {
-            nfcAdapter.disableForegroundDispatch(getActivity());
-        }
+        stopCardReading();
     }
 
     private void setThisAsIntentReceiver() {
