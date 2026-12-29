@@ -103,4 +103,25 @@
     <string name="save_csv_summary">Сохранять данные считанных карточек участников</string>
     <string name="csv_directory">Папка сохранения</string>
     <string name="csv_directory_summary">Путь к папке с CSV-файлами</string>
+    <string name="station_link_service">Настройка станций Sportiduino</string>
+    <string name="station_without_cards">Без чипа: поднести телефон к станции (прошивка от v3.12)</string>
+    <string name="station_command">Команда станции:</string>
+    <string name="command_state">Прочитать состояние</string>
+    <string name="command_time">Установить время</string>
+    <string name="command_number">Установить номер</string>
+    <string name="command_sleep">Усыпить</string>
+    <string name="command_log">Прочитать лог</string>
+    <string name="command_password">Сменить пароль</string>
+    <string name="command_auth_password">Записать пароль аутентификации Ntag</string>
+    <string name="command_config">Записать конфиг</string>
+    <string name="bring_phone_to_station">Поднесите телефон к станции…</string>
+    <string name="station_dont_remove_phone">Станция найдена, не убирайте телефон!</string>
+    <string name="station_log_progress">Чтение лога: %d. Не убирайте телефон!</string>
+    <string name="station_link_lost">Связь прервалась, поднесите телефон ещё раз</string>
+    <string name="station_command_done">Готово</string>
+    <string name="station_command_failed">Станция не приняла команду!</string>
+    <string name="station_wrong_password">Неверный пароль станции! Проверьте его в настройках</string>
+    <string name="station_clock_error">Часы станции не работают!</string>
+    <string name="station_no_log">В станции нет памяти для лога</string>
+    <string name="station_clock">Часы:</string>
 </resources>

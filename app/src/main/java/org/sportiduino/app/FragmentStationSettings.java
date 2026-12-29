@@ -10,6 +10,8 @@ import android.nfc.tech.MifareClassic;
 import android.nfc.tech.MifareUltralight;
 import android.os.AsyncTask;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.InputFilter;
 
@@ -23,6 +25,7 @@ import android.widget.RadioButton;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.text.HtmlCompat;
 import androidx.preference.PreferenceManager;
 
 import org.sportiduino.app.databinding.FragmentStationSettingsBinding;
@@ -34,6 +37,8 @@ import org.sportiduino.app.sportiduino.CardType;
 import org.sportiduino.app.sportiduino.Config;
 import org.sportiduino.app.sportiduino.MasterCard;
 import org.sportiduino.app.sportiduino.ReadWriteCardException;
+import org.sportiduino.app.sportiduino.State;
+import org.sportiduino.app.sportiduino.StationLink;
 import org.sportiduino.app.sportiduino.Util;
 
 import java.text.DateFormat;
@@ -47,7 +52,15 @@ import static org.sportiduino.app.ViewUtils.setCaretEnd;
 import static org.sportiduino.app.sportiduino.Constants.OPERATED_YEAR_MIN;
 import static org.sportiduino.app.sportiduino.Util.checkOperatedYearMin;
 
-public class FragmentStationSettings extends NfcFragment {
+public class FragmentStationSettings extends NfcFragment implements StationLink.Listener {
+    private static final String PREF_WITHOUT_CARDS = "station_without_cards";
+    // The station answers an APDU only after our response, so don't slow it down by updating the screen
+    private static final int UI_DELAY_MS = 50;
+    // The station turns off its field for a while to measure the battery voltage
+    private static final int LINK_LOST_DELAY_MS = 2000;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable linkLostMessage = this::showLinkLost;
     private FragmentStationSettingsBinding binding;
     private Password password = Password.defaultPassword();
     private ArrayList<RadioButton> listRadioButtons;
@@ -123,6 +136,24 @@ public class FragmentStationSettings extends NfcFragment {
             }
         }
 
+        if (PhoneCardMode.isSupported(requireActivity())) {
+            binding.checkBoxWithoutCards.setChecked(sharedPref.getBoolean(PREF_WITHOUT_CARDS, false));
+        } else {
+            binding.checkBoxWithoutCards.setVisibility(View.GONE);
+        }
+        binding.checkBoxWithoutCards.setOnCheckedChangeListener((v, checked) -> {
+            sharedPref.edit().putBoolean(PREF_WITHOUT_CARDS, checked).apply();
+            if (checked) {
+                stopCardReading();
+                startStationLink();
+            } else {
+                stopStationLink();
+                startCardReading();
+            }
+            updateLabels();
+        });
+        updateLabels();
+
         initCaretEndOnFocus(binding.editTextStationNumber);
         binding.editTextStationNumber.setFilters(new InputFilter[]{new MinMaxFilter(1, 255)});
 
@@ -166,6 +197,162 @@ public class FragmentStationSettings extends NfcFragment {
         binding.mpNewPassword1.setFilters(new InputFilter[]{new MinMaxFilter(0, 255)});
         binding.mpNewPassword2.setFilters(new InputFilter[]{new MinMaxFilter(0, 255)});
         binding.mpNewPassword3.setFilters(new InputFilter[]{new MinMaxFilter(0, 255)});
+    }
+
+    private boolean isWithoutCards() {
+        return binding.checkBoxWithoutCards.isChecked();
+    }
+
+    @Override
+    protected boolean isCardReadingEnabled() {
+        return !isWithoutCards();
+    }
+
+    private void updateLabels() {
+        boolean direct = isWithoutCards();
+        binding.textViewNfcInfo.setText(direct ? R.string.bring_phone_to_station : R.string.bring_card);
+        binding.textViewAction.setText(direct ? R.string.station_command : R.string.write);
+        binding.radioButtonMasterGetState.setText(direct ? R.string.command_state : R.string.state_master_card);
+        binding.radioButtonMasterTime.setText(direct ? R.string.command_time : R.string.time_master_card);
+        binding.radioButtonMasterNumber.setText(direct ? R.string.command_number : R.string.number_master_card);
+        binding.radioButtonMasterSleep.setText(direct ? R.string.command_sleep : R.string.sleep_master_card);
+        binding.radioButtonMasterBackup.setText(direct ? R.string.command_log : R.string.backup_master_card);
+        binding.radioButtonMasterPassword.setText(direct ? R.string.command_password : R.string.password_master_card);
+        binding.radioButtonMasterAuthPassword.setText(
+                direct ? R.string.command_auth_password : R.string.auth_password_master_card);
+        binding.radioButtonMasterConfig.setText(direct ? R.string.command_config : R.string.config_master_card);
+        if (!direct) {
+            binding.textViewStationResult.setVisibility(View.GONE);
+        }
+    }
+
+    private void startStationLink() {
+        StationApduService.LINK.setListener(this);
+        PhoneCardMode.enable(requireActivity());
+    }
+
+    private void stopStationLink() {
+        StationApduService.LINK.setListener(null);
+        handler.removeCallbacksAndMessages(null);
+        binding.progressBar.setVisibility(View.GONE);
+        PhoneCardMode.disable(requireActivity());
+    }
+
+    @Override
+    public void onPause() {
+        if (isWithoutCards()) {
+            stopStationLink();
+        }
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        handler.removeCallbacksAndMessages(null);
+    }
+
+    // StationLink.Listener methods are called by the APDU service in the main thread
+
+    @Override
+    public byte[] getCommand() {
+        if (cardType == CardType.UNKNOWN) {
+            return null;
+        }
+        MasterCard masterCard = getMasterCard(null);
+        if (masterCard == null) {
+            return null;
+        }
+        if (cardType == CardType.MASTER_SET_TIME) {
+            masterCard.dataForWriting = MasterCard.packTimeForStation(System.currentTimeMillis());
+        }
+        return masterCard.toStationCommand();
+    }
+
+    @Override
+    public void onCommandSent() {
+        handler.removeCallbacks(linkLostMessage);
+        handler.postDelayed(() -> {
+            binding.textViewStationResult.setVisibility(View.GONE);
+            binding.progressBar.setVisibility(View.VISIBLE);
+            binding.textViewNfcInfo.setText(R.string.station_dont_remove_phone);
+        }, UI_DELAY_MS);
+    }
+
+    @Override
+    public void onLogProgress(int recordCount) {
+        handler.removeCallbacks(linkLostMessage);
+        if (recordCount % 90 == 0) {
+            handler.postDelayed(() -> binding.textViewNfcInfo.setText(
+                    getString(R.string.station_log_progress, recordCount)), UI_DELAY_MS);
+        }
+    }
+
+    @Override
+    public void onLinkLost() {
+        handler.removeCallbacks(linkLostMessage);
+        handler.postDelayed(linkLostMessage, LINK_LOST_DELAY_MS);
+    }
+
+    @Override
+    public void onFinished(StationLink.Result result) {
+        handler.removeCallbacks(linkLostMessage);
+        // Remember the moment to compare it with the station clock
+        State state = result.state == null ? null : new State(result.state);
+        String stateStr = state == null ? "" : state.toString();
+        handler.postDelayed(() -> showStationResult(result, state, stateStr), UI_DELAY_MS);
+    }
+
+    private void showLinkLost() {
+        binding.progressBar.setVisibility(View.GONE);
+        binding.textViewNfcInfo.setText(Util.error(getString(R.string.station_link_lost), currentView));
+    }
+
+    private void showStationResult(StationLink.Result result, State state, String stateStr) {
+        binding.progressBar.setVisibility(View.GONE);
+        if (result.status != StationLink.Status.OK) {
+            binding.textViewNfcInfo.setText(Util.error(getStationError(result.status), currentView));
+            return;
+        }
+        binding.textViewNfcInfo.setText(Util.ok(getString(R.string.station_command_done), currentView));
+        if (state == null) {
+            return;
+        }
+        CharSequence text;
+        switch (result.commandType) {
+            case MASTER_GET_STATE:
+                text = HtmlCompat.fromHtml(stateStr.replace("\n", "<br/>"),
+                        HtmlCompat.FROM_HTML_MODE_LEGACY);
+                break;
+            case MASTER_READ_BACKUP:
+                text = MasterCard.logToString(state.getStationNumber(), result.log);
+                break;
+            default:
+                text = getString(R.string.station_no_) + state.getStationNumber() + "\n"
+                        + getString(R.string.station_clock) + " " + Util.dformat.format(state.getClock());
+                if (result.commandType == CardType.MASTER_SLEEP) {
+                    text = text + "\n" + getString(R.string.wakeup_time_) + " "
+                            + Util.dformat.format(state.getWakeupTime());
+                }
+                break;
+        }
+        binding.textViewStationResult.setText(text);
+        binding.textViewStationResult.setVisibility(View.VISIBLE);
+        binding.scrollView.post(() ->
+                binding.scrollView.smoothScrollTo(0, binding.textViewStationResult.getTop()));
+    }
+
+    private String getStationError(StationLink.Status status) {
+        switch (status) {
+            case WRONG_PASSWORD:
+                return getString(R.string.station_wrong_password);
+            case CLOCK_ERROR:
+                return getString(R.string.station_clock_error);
+            case NO_LOG:
+                return getString(R.string.station_no_log);
+            default:
+                return getString(R.string.station_command_failed);
+        }
     }
 
     void setActiveNumberMasterCardView(View v) {
@@ -251,6 +438,10 @@ public class FragmentStationSettings extends NfcFragment {
     public void onResume() {
         super.onResume();
 
+        if (isWithoutCards()) {
+            startStationLink();
+        }
+
         for (RadioButton rb : listRadioButtons) {
             if (rb.isChecked()) {
                 rbChecked(rb);
@@ -261,6 +452,9 @@ public class FragmentStationSettings extends NfcFragment {
     private void rbChecked(RadioButton rb) {
         if (listRadioButtons.contains(rb) && binding.textViewNfcInfo.getText().toString().isEmpty()) {
             binding.textViewNfcInfo.setText(R.string.bring_card);
+        }
+        if (isWithoutCards()) {
+            binding.textViewNfcInfo.setText(R.string.bring_phone_to_station);
         }
         binding.layoutStationNumber.setVisibility(View.GONE);
         binding.layoutWakeupTime.setVisibility(View.GONE);
